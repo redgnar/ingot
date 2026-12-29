@@ -117,7 +117,7 @@ final class Normalizer
 
             $memberValue = $property->getValue($value);
 
-            if ($this->isOmittable($memberValue, $parameter->hasDefault, $parameter->default, $parameter->type)) {
+            if ($this->isOmittable($memberValue, $parameter->hasDefault, $parameter->default, $parameter->type, $path)) {
                 continue;
             }
 
@@ -137,7 +137,7 @@ final class Normalizer
 
             $memberValue = $property->getValue($value);
 
-            if ($this->isOmittable($memberValue, $member->hasDefault, $member->default, $member->type)) {
+            if ($this->isOmittable($memberValue, $member->hasDefault, $member->default, $member->type, $path)) {
                 continue;
             }
 
@@ -194,14 +194,27 @@ final class Normalizer
      * key anyway: values equal to the declared default, and nulls in nullable
      * members without a default. Keeps round-trips minimal — normalize()
      * never invents keys the source document did not have.
+     *
+     * @param \SplObjectStorage<object, null> $path
      */
-    private function isOmittable(mixed $memberValue, bool $hasDefault, mixed $default, TypeNode $type): bool
+    private function isOmittable(mixed $memberValue, bool $hasDefault, mixed $default, TypeNode $type, \SplObjectStorage $path): bool
     {
         if ($hasDefault) {
-            return $memberValue === $default;
+            return $memberValue === $default || $this->isWrittenAlike($memberValue, $default, $type, $path);
         }
 
         return $memberValue === null && $type instanceof NullableType;
+    }
+
+    /**
+     * Two objects are never identical, so an object equals the default when it is written the same.
+     *
+     * @param \SplObjectStorage<object, null> $path
+     */
+    private function isWrittenAlike(mixed $memberValue, mixed $default, TypeNode $type, \SplObjectStorage $path): bool
+    {
+        return \is_object($memberValue) && \is_object($default) && $memberValue::class === $default::class
+            && $this->member($memberValue, $type, $path) === $this->member($default, $type, $path);
     }
 
     /**

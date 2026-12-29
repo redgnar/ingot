@@ -14,6 +14,7 @@ use Ingot\Tests\Fixture\Article;
 use Ingot\Tests\Fixture\Day;
 use Ingot\Tests\Fixture\Forgetful;
 use Ingot\Tests\Fixture\LoopA;
+use Ingot\Tests\Fixture\ObjectDefaults;
 use Ingot\Tests\Fixture\Rows;
 use Ingot\Tests\Fixture\SelfWrapping;
 use Ingot\Tests\Fixture\SelfWrappingDocblock;
@@ -85,6 +86,28 @@ final class TransparentTest extends TestCase
         yield 'a transparent class in another' => [WrapsSlug::class, '"news"'];
         yield 'null in a transparent class' => [WrapsSlug::class, 'null'];
         yield 'a class that contains itself' => [TransparentTree::class, '[[],[[]]]'];
+    }
+
+    #[DataProvider('objectDefaults')]
+    public function testLeavesOutAnObjectEqualToTheDefault(string $json, string $expected): void
+    {
+        // GIVEN another mapper, so that the default is another instance too
+        $object = MapperBuilder::create()->build()->map(ObjectDefaults::class, Source::json($json));
+
+        // WHEN
+        $written = MapperBuilder::create()->build()->normalize($object);
+
+        // THEN
+        self::assertSame($expected, json_encode($written));
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function objectDefaults(): iterable
+    {
+        yield 'nothing given' => ['{}', '{}'];
+        yield 'the defaults given' => ['{"slug":"news","related":["a","b"],"value":1}', '{}'];
+        yield 'other values' => ['{"slug":"a","related":["a"],"value":"1"}', '{"slug":"a","related":["a"],"value":"1"}'];
+        yield 'null in place of an object' => ['{"value":null}', '{"value":null}'];
     }
 
     public function testWritesASharedValueTwice(): void

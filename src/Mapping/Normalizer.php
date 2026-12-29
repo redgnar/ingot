@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ingot\Mapping;
 
+use Ingot\Attribute\Transparent;
 use Ingot\Mapping\Metadata\ClassMetadata;
 use Ingot\Mapping\Metadata\MetadataFactory;
 use Ingot\Mapping\Metadata\ParameterMetadata;
@@ -96,7 +97,7 @@ final class Normalizer
         $reflection = new \ReflectionClass($value::class);
 
         if ($metadata->transparent !== null) {
-            $inner = $this->transparent($metadata->transparent, $reflection, $value, $path);
+            $inner = $this->member(self::standsFor($metadata->transparent, $reflection, $value), $metadata->transparent->type, $path);
             $path->offsetUnset($value);
 
             return $inner;
@@ -153,11 +154,8 @@ final class Normalizer
         return $result === [] ? new \stdClass() : $result;
     }
 
-    /**
-     * @param \ReflectionClass<object> $reflection
-     * @param \SplObjectStorage<object, null> $path
-     */
-    private function transparent(ParameterMetadata $parameter, \ReflectionClass $reflection, object $value, \SplObjectStorage $path): mixed
+    /** @param \ReflectionClass<object> $reflection */
+    private static function standsFor(ParameterMetadata $parameter, \ReflectionClass $reflection, object $value): mixed
     {
         if (!$reflection->hasProperty($parameter->name) || !$reflection->getProperty($parameter->name)->isInitialized($value)) {
             throw new \LogicException(\sprintf(
@@ -167,7 +165,7 @@ final class Normalizer
             ));
         }
 
-        return $this->member($reflection->getProperty($parameter->name)->getValue($value), $parameter->type, $path);
+        return $reflection->getProperty($parameter->name)->getValue($value);
     }
 
     /**
@@ -198,10 +196,36 @@ final class Normalizer
     private function isOmittable(mixed $memberValue, bool $hasDefault, mixed $default, TypeNode $type): bool
     {
         if ($hasDefault) {
-            return $memberValue === $default;
+            return $this->isSame($memberValue, $default);
         }
 
         return $memberValue === null && $type instanceof NullableType;
+    }
+
+    /**
+     * Two objects are never identical, so #[Transparent] ones are compared by what they stand for.
+     * Any other object, a date above all, holds more than its written form shows.
+     */
+    private function isSame(mixed $value, mixed $default): bool
+    {
+        if ($value === $default) {
+            return true;
+        }
+
+        if (\is_array($value) && \is_array($default)) {
+            return array_keys($value) === array_keys($default)
+                && array_all($value, fn(mixed $element, int|string $key): bool => $this->isSame($element, $default[$key]));
+        }
+
+        if (!\is_object($value) || !\is_object($default) || $value::class !== $default::class) {
+            return false;
+        }
+
+        $reflection = new \ReflectionClass($value::class);
+        $parameter = $reflection->getAttributes(Transparent::class) === [] ? null : $this->metadata->for($value::class)->transparent;
+
+        return $parameter !== null
+            && $this->isSame(self::standsFor($parameter, $reflection, $value), self::standsFor($parameter, $reflection, $default));
     }
 
     /**

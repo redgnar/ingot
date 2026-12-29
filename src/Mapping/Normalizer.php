@@ -208,21 +208,24 @@ final class Normalizer
      */
     private function isSame(mixed $value, mixed $default): bool
     {
+        if ($value === $default) {
+            return true;
+        }
+
         if (\is_array($value) && \is_array($default)) {
             return array_keys($value) === array_keys($default)
                 && array_all($value, fn(mixed $element, int|string $key): bool => $this->isSame($element, $default[$key]));
         }
 
         if (!\is_object($value) || !\is_object($default) || $value::class !== $default::class) {
-            return $value === $default;
+            return false;
         }
 
         $reflection = new \ReflectionClass($value::class);
         $parameter = $reflection->getAttributes(Transparent::class) === [] ? null : $this->metadata->for($value::class)->transparent;
 
-        return $parameter === null
-            ? $value === $default
-            : $this->isSame(self::standsFor($parameter, $reflection, $value), self::standsFor($parameter, $reflection, $default));
+        return $parameter !== null
+            && $this->isSame(self::standsFor($parameter, $reflection, $value), self::standsFor($parameter, $reflection, $default));
     }
 
     /**

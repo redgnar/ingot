@@ -14,6 +14,7 @@ use Ingot\Tests\Fixture\Article;
 use Ingot\Tests\Fixture\DateDefaults;
 use Ingot\Tests\Fixture\Day;
 use Ingot\Tests\Fixture\Forgetful;
+use Ingot\Tests\Fixture\ForgetfulDefault;
 use Ingot\Tests\Fixture\LoopA;
 use Ingot\Tests\Fixture\ObjectDefaults;
 use Ingot\Tests\Fixture\Rows;
@@ -112,6 +113,18 @@ final class TransparentTest extends TestCase
         yield 'other values' => ['{"slug":"a","related":["a"],"value":"1"}', '{"slug":"a","related":["a"],"value":"1"}'];
         yield 'a list in place of a number' => ['{"value":[1]}', '{"value":[1]}'];
         yield 'null in place of an object' => ['{"value":null}', '{"value":null}'];
+    }
+
+    public function testADefaultNobodyChangedNeedsNoValueToCompare(): void
+    {
+        // GIVEN
+        $mapper = MapperBuilder::create()->build();
+
+        // WHEN
+        $written = $mapper->normalize($mapper->map(ForgetfulDefault::class, Source::json('{}')));
+
+        // THEN
+        self::assertSame('{}', json_encode($written));
     }
 
     public function testAlwaysWritesADateBecauseItsDefaultMayChange(): void

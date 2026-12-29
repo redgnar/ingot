@@ -159,7 +159,7 @@ final class Normalizer
      */
     private function transparent(ParameterMetadata $parameter, \ReflectionClass $reflection, object $value, \SplObjectStorage $path): mixed
     {
-        if (!$reflection->hasProperty($parameter->name)) {
+        if (!$reflection->hasProperty($parameter->name) || !$reflection->getProperty($parameter->name)->isInitialized($value)) {
             throw new \LogicException(\sprintf(
                 'Cannot normalize %s — it is #[Transparent] and keeps no property "%s" to read its value from.',
                 $value::class,

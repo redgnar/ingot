@@ -10,6 +10,7 @@ use Ingot\Attribute\Extras;
 use Ingot\Attribute\Format;
 use Ingot\Attribute\Name;
 use Ingot\Attribute\Transparent;
+use Ingot\Mapping\Type\ClassType;
 use Ingot\Mapping\Type\ConstraintSet;
 use Ingot\Mapping\Type\DateTimeType;
 use Ingot\Mapping\Type\FormatKind;
@@ -40,6 +41,9 @@ final class MetadataFactory
 {
     /** @var array<class-string, ClassMetadata> */
     private array $cache = [];
+
+    /** @var array<class-string, class-string> transparent classes being followed to what they stand for */
+    private array $followed = [];
 
     public function __construct(
         private readonly TypeParser $parser = new TypeParser(),
@@ -150,8 +154,36 @@ final class MetadataFactory
         }
 
         $metadata = $this->parameterMetadata($parameter, $this->docblockParameterTypes($constructor), $reflection->getNamespaceName(), $class, variadicAsList: true);
+        $this->assertStandsForSomething($class, $metadata->type);
 
         return new ClassMetadata($class, [$metadata], [], $reflection->isInstantiable(), null, [], $metadata);
+    }
+
+    /**
+     * Transparent classes that lead back to one another, with no list or map
+     * between them, would be followed for ever.
+     *
+     * @param class-string $class
+     */
+    private function assertStandsForSomething(string $class, TypeNode $type): void
+    {
+        if (isset($this->followed[$class])) {
+            throw new \LogicException(\sprintf('%s is #[Transparent] and stands for itself.', $class));
+        }
+
+        $type = $type instanceof NullableType ? $type->inner : $type;
+
+        if (!$type instanceof ClassType) {
+            return;
+        }
+
+        $this->followed[$class] = $class;
+
+        try {
+            $this->for($type->class);
+        } finally {
+            unset($this->followed[$class]);
+        }
     }
 
     /**

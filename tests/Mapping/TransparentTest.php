@@ -13,7 +13,9 @@ use Ingot\Tests\Fixture\AnyValue;
 use Ingot\Tests\Fixture\Article;
 use Ingot\Tests\Fixture\Day;
 use Ingot\Tests\Fixture\Forgetful;
+use Ingot\Tests\Fixture\LoopA;
 use Ingot\Tests\Fixture\Rows;
+use Ingot\Tests\Fixture\SelfWrapping;
 use Ingot\Tests\Fixture\Slug;
 use Ingot\Tests\Fixture\Slugs;
 use Ingot\Tests\Fixture\TransparentAbstract;
@@ -23,7 +25,10 @@ use Ingot\Tests\Fixture\TransparentNamed;
 use Ingot\Tests\Fixture\TransparentPair;
 use Ingot\Tests\Fixture\TransparentTree;
 use Ingot\Tests\Fixture\TransparentUnion;
+use Ingot\Tests\Fixture\Uninitialized;
 use Ingot\Tests\Fixture\UnionOfTransparent;
+use Ingot\Tests\Fixture\WrapsPair;
+use Ingot\Tests\Fixture\WrapsSlug;
 use Ingot\Validation\ObjectValidator;
 use Ingot\Validation\ValidationContext;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -76,6 +81,8 @@ final class TransparentTest extends TestCase
         yield 'a format' => [Day::class, '"2026-12-29"'];
         yield 'an object' => [AnyValue::class, '{"a":{"b":1}}'];
         yield 'null' => [AnyValue::class, 'null'];
+        yield 'a transparent class in another' => [WrapsSlug::class, '"news"'];
+        yield 'null in a transparent class' => [WrapsSlug::class, 'null'];
         yield 'a class that contains itself' => [TransparentTree::class, '[[],[[]]]'];
     }
 
@@ -198,6 +205,8 @@ final class TransparentTest extends TestCase
         yield 'a name' => [TransparentNamed::class, $mix];
         yield 'extras' => [TransparentExtras::class, $mix];
         yield 'a union' => [TransparentUnion::class, $mix];
+        yield 'itself' => [SelfWrapping::class, 'stands for itself'];
+        yield 'a class that leads back to it' => [LoopA::class, 'stands for itself'];
         yield 'a variant' => [UnionOfTransparent::class, 'cannot be a variant of a discriminated union'];
     }
 
@@ -219,6 +228,36 @@ final class TransparentTest extends TestCase
 
         // WHEN
         MapperBuilder::create()->build()->normalize(new Forgetful('news'));
+    }
+
+    public function testRefusesToWriteAValueThatWasNeverSet(): void
+    {
+        // THEN
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('keeps no property "value"');
+
+        // WHEN
+        MapperBuilder::create()->build()->normalize(new Uninitialized(''));
+    }
+
+    public function testAClassRefusedOnceIsRefusedAgainForTheSameReason(): void
+    {
+        // GIVEN
+        $mapper = MapperBuilder::create()->build();
+        $messages = [];
+
+        // WHEN
+        for ($attempt = 0; $attempt < 2; ++$attempt) {
+            try {
+                $mapper->tryMap(WrapsPair::class, Source::json('1'));
+            } catch (\LogicException $exception) {
+                $messages[] = $exception->getMessage();
+            }
+        }
+
+        // THEN
+        $message = TransparentPair::class . ' is #[Transparent], so it must be instantiable and have exactly one constructor parameter.';
+        self::assertSame([$message, $message], $messages);
     }
 
     /** @return list<string> */

@@ -78,10 +78,6 @@ final readonly class Mapper implements TreeMapper
             return new MappingFailure($semanticReport);
         }
 
-        // The interface promises MappingResult<T> for class-string<T> targets via a
-        // conditional return type; the runtime bridge from a type string to T is not
-        // provable to the type system.
-        // @phpstan-ignore return.type
         return new MappingSuccess($value);
     }
 

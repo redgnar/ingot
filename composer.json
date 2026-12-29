@@ -14,7 +14,7 @@
     "require": {
         "php": ">=8.4",
         "ext-filter": "*",
-        "opis/json-schema": "^2.6",
+        "opis/json-schema": "^2.6.3",
         "psr/cache": "^3.0"
     },
     "require-dev": {

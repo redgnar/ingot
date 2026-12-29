@@ -414,19 +414,9 @@ final class OpisSchemaValidator implements SchemaValidator
         $members = $error->args()['properties'];
         /** @var array<string, mixed> $object the keyword only ever fires on objects */
         $object = (array) $error->data()->value();
-        $declared = self::declaredMembers($error);
         $errors = [];
 
         foreach ($members as $member) {
-            // opis stops counting properties as evaluated once one of them fails
-            // its own subschema, so this list arrives holding members the schema
-            // declares. Telling a client that a property it was asked for is
-            // "not allowed" is worse than saying nothing: the real complaint is
-            // the sibling that failed, and it is already in the report.
-            if (\in_array($member, $declared, true)) {
-                continue;
-            }
-
             $errors[] = new MappingError(
                 JsonPointer::fromSegments([...$path, $member]),
                 self::UNEXPECTED_MEMBERS_CODE,
@@ -502,19 +492,4 @@ final class OpisSchemaValidator implements SchemaValidator
 
         return $errors;
     }
-
-    /**
-     * The members the failing object schema declares, taken from that schema
-     * itself rather than guessed from the error tree.
-     *
-     * @return list<int|string>
-     */
-    private static function declaredMembers(ValidationError $error): array
-    {
-        $schema = $error->schema()->info()->data();
-        $properties = $schema instanceof \stdClass ? $schema->properties ?? null : null;
-
-        return $properties instanceof \stdClass ? array_keys((array) $properties) : [];
-    }
-
 }

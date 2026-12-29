@@ -171,7 +171,10 @@ final class MetadataFactory
             throw new \LogicException(\sprintf('%s is #[Transparent] and stands for itself.', $class));
         }
 
-        $type = $type instanceof NullableType ? $type->inner : $type;
+        // A nullable type repeated in the docblock is wrapped twice.
+        while ($type instanceof NullableType) {
+            $type = $type->inner;
+        }
 
         if (!$type instanceof ClassType) {
             return;

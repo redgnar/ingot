@@ -16,6 +16,7 @@ use Ingot\Tests\Fixture\Forgetful;
 use Ingot\Tests\Fixture\LoopA;
 use Ingot\Tests\Fixture\Rows;
 use Ingot\Tests\Fixture\SelfWrapping;
+use Ingot\Tests\Fixture\SelfWrappingDocblock;
 use Ingot\Tests\Fixture\Slug;
 use Ingot\Tests\Fixture\Slugs;
 use Ingot\Tests\Fixture\TransparentAbstract;
@@ -206,6 +207,7 @@ final class TransparentTest extends TestCase
         yield 'extras' => [TransparentExtras::class, $mix];
         yield 'a union' => [TransparentUnion::class, $mix];
         yield 'itself' => [SelfWrapping::class, 'stands for itself'];
+        yield 'itself, repeated in the docblock' => [SelfWrappingDocblock::class, 'stands for itself'];
         yield 'a class that leads back to it' => [LoopA::class, 'stands for itself'];
         yield 'a variant' => [UnionOfTransparent::class, 'cannot be a variant of a discriminated union'];
     }

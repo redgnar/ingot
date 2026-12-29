@@ -11,6 +11,7 @@ use Ingot\SchemaGen\SchemaGenerator;
 use Ingot\Source;
 use Ingot\Tests\Fixture\AnyValue;
 use Ingot\Tests\Fixture\Article;
+use Ingot\Tests\Fixture\DateDefaults;
 use Ingot\Tests\Fixture\Day;
 use Ingot\Tests\Fixture\Forgetful;
 use Ingot\Tests\Fixture\LoopA;
@@ -106,8 +107,23 @@ final class TransparentTest extends TestCase
     {
         yield 'nothing given' => ['{}', '{}'];
         yield 'the defaults given' => ['{"slug":"news","related":["a","b"],"value":1}', '{}'];
+        yield 'fewer elements' => ['{"related":["a"]}', '{"related":["a"]}'];
+        yield 'an element of another value' => ['{"related":["a","c"]}', '{"related":["a","c"]}'];
         yield 'other values' => ['{"slug":"a","related":["a"],"value":"1"}', '{"slug":"a","related":["a"],"value":"1"}'];
+        yield 'a list in place of a number' => ['{"value":[1]}', '{"value":[1]}'];
         yield 'null in place of an object' => ['{"value":null}', '{"value":null}'];
+    }
+
+    public function testAlwaysWritesADateBecauseItsDefaultMayChange(): void
+    {
+        // GIVEN
+        $today = new \DateTimeImmutable()->format('Y-m-d');
+
+        // WHEN
+        $written = MapperBuilder::create()->build()->normalize(new DateDefaults());
+
+        // THEN
+        self::assertSame(['day' => $today, 'wrapped' => $today], $written);
     }
 
     public function testWritesASharedValueTwice(): void

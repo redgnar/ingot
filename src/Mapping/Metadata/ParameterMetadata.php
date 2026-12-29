@@ -20,5 +20,7 @@ final readonly class ParameterMetadata
         public mixed $default,
         /** Marks the bag collecting JSON keys not mapped to any parameter. */
         public bool $isExtras,
+        /** Takes the mapped list as separate arguments (#[Transparent] classes only). */
+        public bool $isVariadic,
     ) {}
 }

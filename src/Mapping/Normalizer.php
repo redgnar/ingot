@@ -6,6 +6,7 @@ namespace Ingot\Mapping;
 
 use Ingot\Mapping\Metadata\ClassMetadata;
 use Ingot\Mapping\Metadata\MetadataFactory;
+use Ingot\Mapping\Metadata\ParameterMetadata;
 use Ingot\Mapping\Type\DateTimeType;
 use Ingot\Mapping\Type\FormatKind;
 use Ingot\Mapping\Type\NullableType;
@@ -82,17 +83,25 @@ final class Normalizer
     /**
      * @param \SplObjectStorage<object, null> $path
      *
-     * @return array<string, mixed>|\stdClass
+     * @return mixed an array or \stdClass, or whatever a #[Transparent] class stands for
      */
-    private function object(object $value, \SplObjectStorage $path): array|\stdClass
+    private function object(object $value, \SplObjectStorage $path): mixed
     {
-        if ($path->contains($value)) {
+        if ($path->offsetExists($value)) {
             throw new \LogicException(\sprintf('Cannot normalize %s — the object graph contains a cycle.', $value::class));
         }
 
-        $path->attach($value);
+        $path->offsetSet($value);
         $metadata = $this->metadata->for($value::class);
         $reflection = new \ReflectionClass($value::class);
+
+        if ($metadata->transparent !== null) {
+            $inner = $this->transparent($metadata->transparent, $reflection, $value, $path);
+            $path->offsetUnset($value);
+
+            return $inner;
+        }
+
         $result = $this->discriminatorEntry($value::class);
 
         foreach ($metadata->parameters as $parameter) {
@@ -139,9 +148,26 @@ final class Normalizer
             $result[$key] = $this->convert($extra, $path);
         }
 
-        $path->detach($value); // sharing an object between branches is legal, only true cycles are not
+        $path->offsetUnset($value); // sharing an object between branches is legal, only true cycles are not
 
         return $result === [] ? new \stdClass() : $result;
+    }
+
+    /**
+     * @param \ReflectionClass<object> $reflection
+     * @param \SplObjectStorage<object, null> $path
+     */
+    private function transparent(ParameterMetadata $parameter, \ReflectionClass $reflection, object $value, \SplObjectStorage $path): mixed
+    {
+        if (!$reflection->hasProperty($parameter->name) || !$reflection->getProperty($parameter->name)->isInitialized($value)) {
+            throw new \LogicException(\sprintf(
+                'Cannot normalize %s — it is #[Transparent] and keeps no property "%s" to read its value from.',
+                $value::class,
+                $parameter->name,
+            ));
+        }
+
+        return $this->member($reflection->getProperty($parameter->name)->getValue($value), $parameter->type, $path);
     }
 
     /**

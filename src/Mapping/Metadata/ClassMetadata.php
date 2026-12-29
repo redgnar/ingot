@@ -21,7 +21,19 @@ final readonly class ClassMetadata
         public ?string $discriminatorField,
         /** @var array<string, class-string> Closed-union variants declared on the root. */
         public array $discriminatorMap,
+        /** The parameter whose JSON form is the form of the whole class (#[Transparent]). */
+        public ?ParameterMetadata $transparent = null,
     ) {}
+
+    /**
+     * A transparent class has no JSON object of its own that could carry the discriminator.
+     */
+    public function assertCanBeVariant(): void
+    {
+        if ($this->transparent !== null) {
+            throw new \LogicException(\sprintf('%s is #[Transparent] and cannot be a variant of a discriminated union.', $this->class));
+        }
+    }
 
     public function extrasParameter(): ?ParameterMetadata
     {

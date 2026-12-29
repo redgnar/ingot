@@ -9,6 +9,7 @@ use Ingot\Error\MappingError;
 use Ingot\JsonPointer;
 use Ingot\Mapping\Metadata\ClassMetadata;
 use Ingot\Mapping\Metadata\MetadataFactory;
+use Ingot\Mapping\Metadata\ParameterMetadata;
 use Ingot\Mapping\Type\ClassType;
 use Ingot\Mapping\Type\ConstraintSet;
 use Ingot\Mapping\Type\DateTimeType;
@@ -431,6 +432,11 @@ final class Hydrator
         }
 
         $metadata = $this->metadata->for($class);
+
+        if ($metadata->transparent !== null) {
+            return $this->transparent($metadata, $metadata->transparent, $value, $path);
+        }
+
         $variants = [...$metadata->discriminatorMap, ...$this->variants->variantsFor($class)];
 
         if ($metadata->discriminatorField !== null || $variants !== []) {
@@ -494,7 +500,22 @@ final class Hydrator
             );
         }
 
+        $this->metadata->for($variant)->assertCanBeVariant();
+
         return $this->object($variant, $value, $path, $field);
+    }
+
+    /**
+     * What is wrong with the value is reported at the path of the object: the
+     * document has nothing between the two.
+     */
+    private function transparent(ClassMetadata $metadata, ParameterMetadata $parameter, mixed $value, JsonPointer $path): mixed
+    {
+        $hydrated = $this->value($parameter->type, $value, $path);
+
+        return $hydrated === Failed::Value
+            ? Failed::Value
+            : $this->construct($metadata, [$parameter->name => $hydrated], [], $path);
     }
 
     private function concrete(ClassMetadata $metadata, mixed $value, JsonPointer $path, ?string $consumedField = null): mixed
@@ -610,7 +631,13 @@ final class Hydrator
         $ordered = [];
 
         foreach ($metadata->parameters as $parameter) {
-            $ordered[] = $arguments[$parameter->name];
+            if ($parameter->isVariadic) {
+                /** @var list<mixed> $elements a variadic parameter is always typed as a list */
+                $elements = $arguments[$parameter->name];
+                $ordered = $elements; // the only parameter there is
+            } else {
+                $ordered[] = $arguments[$parameter->name];
+            }
         }
 
         try {

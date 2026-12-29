@@ -9,6 +9,8 @@ use Ingot\Attribute\Discriminator;
 use Ingot\Attribute\Extras;
 use Ingot\Attribute\Format;
 use Ingot\Attribute\Name;
+use Ingot\Attribute\Transparent;
+use Ingot\Mapping\Type\ClassType;
 use Ingot\Mapping\Type\ConstraintSet;
 use Ingot\Mapping\Type\DateTimeType;
 use Ingot\Mapping\Type\FormatKind;
@@ -39,6 +41,9 @@ final class MetadataFactory
 {
     /** @var array<class-string, ClassMetadata> */
     private array $cache = [];
+
+    /** @var array<class-string, class-string> transparent classes being followed to what they stand for */
+    private array $followed = [];
 
     public function __construct(
         private readonly TypeParser $parser = new TypeParser(),
@@ -84,7 +89,8 @@ final class MetadataFactory
     private function cacheKey(string $class): string
     {
         // Class names contain backslashes (reserved in PSR-6 keys) — hash them.
-        return \sprintf('ingot.metadata.%s', hash('xxh128', $class));
+        // The number changes with the shape of ClassMetadata, so an upgrade misses old entries.
+        return \sprintf('ingot.metadata.2.%s', hash('xxh128', $class));
     }
 
     /**
@@ -93,6 +99,10 @@ final class MetadataFactory
     private function build(string $class): ClassMetadata
     {
         $reflection = new \ReflectionClass($class);
+
+        if ($reflection->getAttributes(Transparent::class) !== []) {
+            return $this->transparent($reflection);
+        }
 
         [$discriminatorField, $discriminatorMap] = $this->discriminator($reflection);
 
@@ -122,6 +132,61 @@ final class MetadataFactory
             $discriminatorField,
             $discriminatorMap,
         );
+    }
+
+    /**
+     * @param \ReflectionClass<object> $reflection
+     */
+    private function transparent(\ReflectionClass $reflection): ClassMetadata
+    {
+        $class = $reflection->getName();
+        $constructor = $reflection->getConstructor();
+        $parameters = $constructor?->getParameters() ?? [];
+
+        if ($constructor === null || \count($parameters) !== 1 || !$reflection->isInstantiable()) {
+            throw new \LogicException(\sprintf('%s is #[Transparent], so it must be instantiable and have exactly one constructor parameter.', $class));
+        }
+
+        [$parameter] = $parameters;
+
+        if ($reflection->getAttributes(Discriminator::class) !== [] || $parameter->getAttributes(Name::class) !== [] || $parameter->getAttributes(Extras::class) !== []) {
+            throw new \LogicException(\sprintf('%s is #[Transparent], which does not go with #[Discriminator], #[Name] or #[Extras].', $class));
+        }
+
+        $metadata = $this->parameterMetadata($parameter, $this->docblockParameterTypes($constructor), $reflection->getNamespaceName(), $class, variadicAsList: true);
+        $this->assertStandsForSomething($class, $metadata->type);
+
+        return new ClassMetadata($class, [$metadata], [], $reflection->isInstantiable(), null, [], $metadata);
+    }
+
+    /**
+     * Transparent classes that lead back to one another, with no list or map
+     * between them, would be followed for ever.
+     *
+     * @param class-string $class
+     */
+    private function assertStandsForSomething(string $class, TypeNode $type): void
+    {
+        if (isset($this->followed[$class])) {
+            throw new \LogicException(\sprintf('%s is #[Transparent] and stands for itself.', $class));
+        }
+
+        // A nullable type repeated in the docblock is wrapped twice.
+        while ($type instanceof NullableType) {
+            $type = $type->inner;
+        }
+
+        if (!$type instanceof ClassType) {
+            return;
+        }
+
+        $this->followed[$class] = $class;
+
+        try {
+            $this->for($type->class);
+        } finally {
+            unset($this->followed[$class]);
+        }
     }
 
     /**
@@ -257,11 +322,11 @@ final class MetadataFactory
      * @param array<string, string> $docblockTypes
      * @param class-string $class
      */
-    private function parameterMetadata(\ReflectionParameter $parameter, array $docblockTypes, string $namespace, string $class): ParameterMetadata
+    private function parameterMetadata(\ReflectionParameter $parameter, array $docblockTypes, string $namespace, string $class, bool $variadicAsList = false): ParameterMetadata
     {
-        if ($parameter->isVariadic()) {
+        if ($parameter->isVariadic() && !$variadicAsList) {
             throw new \LogicException(\sprintf(
-                'Cannot map %s::%s — variadic constructor parameters are not supported.',
+                'Cannot map %s::%s — variadic constructor parameters are supported in #[Transparent] classes only.',
                 $class,
                 $parameter->getName(),
             ));
@@ -280,6 +345,10 @@ final class MetadataFactory
         }
 
         $type = $this->typeOf($parameter->getType(), $docblockTypes[$parameter->getName()] ?? null, $namespace, $owner);
+
+        if ($parameter->isVariadic()) {
+            $type = new ListType($type);
+        }
 
         foreach ($parameter->getAttributes(Format::class) as $attribute) {
             $type = $this->applyFormat($type, $attribute->newInstance()->format, $owner);
@@ -304,6 +373,7 @@ final class MetadataFactory
             $parameter->isDefaultValueAvailable(),
             $parameter->isDefaultValueAvailable() ? $parameter->getDefaultValue() : null,
             $isExtras,
+            $parameter->isVariadic(),
         );
     }
 
@@ -538,7 +608,7 @@ final class MetadataFactory
             return [];
         }
 
-        preg_match_all('/@param\s+(.+?)\s+\$(\w+)/', $docblock, $matches, \PREG_SET_ORDER);
+        preg_match_all('/@param\s+(.+?)\s+(?:\.{3})?\$(\w+)/', $docblock, $matches, \PREG_SET_ORDER);
 
         $types = [];
 

@@ -310,7 +310,7 @@ make bench     # phpbench benchmarks
 Quality gates: PHPStan level max with strict rules, php-cs-fixer (PER-CS),
 Deptrac module boundaries, Infection mutation testing (covered-code MSI 100%),
 composer audit and dependency-hygiene checks. CI runs the same gates on
-PHP 8.4 and 8.5.
+PHP 8.4, 8.5 and 8.6.
 
 ## Status
 

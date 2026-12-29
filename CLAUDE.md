@@ -67,7 +67,7 @@ Rules:
 - PHPStan level `max` with `phpstan-strict-rules`; do not add a baseline; do not silence errors with `@phpstan-ignore` unless truly unavoidable (then explain why in the ignore comment).
 - Formatting is php-cs-fixer's job (`.php-cs-fixer.dist.php`, PER-CS + declare_strict_types); never hand-format against it.
 - Every PHP file starts with `declare(strict_types=1);` (enforced by the fixer).
-- CI (GitHub Actions, `.github/workflows/ci.yml`) runs the same gates on PHP 8.4 and 8.5 — keep `make ci` and the workflow in sync when adding tools.
+- CI (GitHub Actions, `.github/workflows/ci.yml`) runs the same gates on PHP 8.4, 8.5 and 8.6 — keep `make ci` and the workflow in sync when adding tools.
 
 ## Repo conventions
 

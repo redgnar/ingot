@@ -66,6 +66,41 @@ if (!$result->isSuccess()) {
 $data = $mapper->normalize($person);
 ```
 
+### Value objects and collections
+
+```php
+use Ingot\Attribute\Constraints;
+use Ingot\Attribute\Transparent;
+
+#[Transparent]
+final readonly class Tag
+{
+    public function __construct(
+        #[Constraints(maxLength: 20, pattern: '^[a-z]+$')]
+        public string $value,
+    ) {}
+}
+
+#[Transparent]
+final readonly class Tags
+{
+    /** @var list<Tag> */
+    public array $tags;
+
+    public function __construct(#[Constraints(maxItems: 5)] Tag ...$tags)
+    {
+        $this->tags = array_values($tags);
+    }
+}
+
+$tags = $mapper->map(Tags::class, Source::json('["php", "json"]'));
+$mapper->normalize($tags); // ['php', 'json']
+```
+
+To be written back, the value has to be kept in a property named like the
+parameter. The constraints are checked when a document is mapped, not when the
+class is constructed by hand.
+
 ## Working with JSON Schema
 
 Bind a schema to a class once — every `map()`/`tryMap()` of that class then
@@ -203,6 +238,10 @@ if ($report->isEmpty()) {
   map property counts) right on the member; the engine enforces them during
   hydration (`mapping.min_length`, `mapping.pattern`, …) and `SchemaGenerator`
   emits them into the generated schema verbatim, so both surfaces always agree.
+- **Value objects and typed collections** — a `#[Transparent]` class has the
+  JSON form of its one constructor parameter, in both directions and in the
+  generated schema: a `Slug` around a string is a JSON string, and a collection
+  built with `Tag ...$tags` is a JSON array whose elements PHP itself checks.
 - **Discriminated unions** — closed maps declared on the union root
   (`#[Discriminator('type', map: [...])]`), open plugin-registered variants
   (`withVariant()`), and a fallback for unknown variants (`withVariantFallback()`)
@@ -250,6 +289,7 @@ keeps it working.
 | Attribute | Placement | Meaning |
 |---|---|---|
 | `#[Discriminator('type', map: [...])]` | union root | discriminator field + closed variant map |
+| `#[Transparent]` | class | its JSON form is that of its one constructor parameter, which may be variadic |
 | `#[Name('json_key')]` | parameter / property | JSON key differs from the member name |
 | `#[Extras]` | one array member | bag for unknown keys (round-trip) |
 | `#[Format('date-time')]` | parameter / property | validated syntax for string and date members: `date-time`, `date`, `uuid`, `uri`, `email` |

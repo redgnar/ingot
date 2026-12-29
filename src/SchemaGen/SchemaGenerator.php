@@ -33,6 +33,7 @@ use Ingot\Schema\Schema;
  * - discriminated unions emit anyOf over the variants, each variant carrying
  *   its discriminator as a const (fallback variants are not part of the
  *   schema — an unknown variant is schema-invalid, like in a strict engine),
+ * - a #[Transparent] class is described as what it stands for,
  * - classes become $defs entries referenced via $ref, which makes recursive
  *   types work.
  */
@@ -155,17 +156,23 @@ final class SchemaGenerator
      * @param class-string $class
      * @param array<string, mixed> $defs
      *
-     * @return array<string, mixed>
+     * @return array<string, mixed>|bool
      */
-    private function classDef(string $class, array &$defs): array
+    private function classDef(string $class, array &$defs): array|bool
     {
         $metadata = $this->metadata->for($class);
+
+        if ($metadata->transparent !== null) {
+            return $this->embed($this->node($metadata->transparent->type, $defs));
+        }
+
         $variants = [...$metadata->discriminatorMap, ...$this->variants->variantsFor($class)];
 
         if ($metadata->discriminatorField !== null && $variants !== []) {
             $anyOf = [];
 
             foreach ($variants as $selector => $variant) {
+                $this->metadata->for($variant)->assertCanBeVariant();
                 $anyOf[] = $this->reference($variant, $defs);
                 $this->injectDiscriminator($defs, $variant, $metadata->discriminatorField, $selector);
             }
